@@ -15,7 +15,7 @@ _No upload, no account, no server_
 <p align="center">
   <a href="https://github.com/Stiven-Gjekaj/BitSmith/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Stiven-Gjekaj/BitSmith/ci.yml?label=ci&style=flat-square" alt="CI"/></a>
   <a href="https://github.com/Stiven-Gjekaj/BitSmith/actions/workflows/deploy.yml"><img src="https://img.shields.io/github/actions/workflow/status/Stiven-Gjekaj/BitSmith/deploy.yml?label=deployed&style=flat-square" alt="Deployed"/></a>
-  <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="MIT License"/>
+  <img src="https://img.shields.io/badge/license-gpl--3.0-green?style=flat-square" alt="GPL-3.0 License"/>
 </p>
 
 <p align="center">
@@ -355,7 +355,7 @@ measurements behind each and what would have to change to revisit them.
 
 ## License
 
-Released under the MIT License.
+Released under the GPL-3.0-or-later licence. Each copy and fork must keep this licence and publish its source.
 See [LICENSE](LICENSE) for the full text, and [TERMS.md](TERMS.md) for the
 project terms.
 
@@ -367,9 +367,7 @@ and that text is in [LICENSES/lucide.txt](LICENSES/lucide.txt).
 HEIC files are read with [libheif](https://github.com/strukturag/libheif),
 through [libheif-js](https://github.com/catdad-experiments/libheif-js), under
 the LGPL version 3. That text is in
-[LICENSES/libheif.txt](LICENSES/libheif.txt). This licence is heavier than the
-MIT and Apache terms that cover everything else here, and it is carried on
-purpose: libheif is the only way to read a HEIC in a browser, and a HEIC is
+[LICENSES/libheif.txt](LICENSES/libheif.txt). It is carried on purpose: libheif is the only way to read a HEIC in a browser, and a HEIC is
 what an iPhone writes by default. It is served as its own file rather than
 folded in with the other code, so it stays a separate and replaceable part,
 which is what the LGPL asks for.
