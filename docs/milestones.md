@@ -353,41 +353,60 @@ measured demand for it. Not a spare afternoon. The failure here is a corrupted
 picture handed back by the one tool whose whole promise is that it does not
 touch the picture.
 
-### Whether the copied pdfjs character maps earn their size
+### Removing the copied pdfjs character maps and fonts
 
-They stay, and the reason is narrower than it first appears.
+Not done, because both folders are necessary. This was an open question, and
+now it is measured.
 
 pdfjs does not carry the standard fonts or the character maps inside its code.
 It asks for them over the network from a folder the caller names, and
-`scripts/copy-pdfjs.mjs` copies both into `public/` on every build. Measured:
+`scripts/copy-pdfjs.mjs` copies both into `public/` on every build.
 
-| Folder | Size | Files |
-| ------ | ---- | ----- |
-| `cmaps` | 1.6 MB | 169 |
-| `standard_fonts` | 800 KB | 16 |
-| Together | 2.4 MB | 2 percent of the built site |
+| Folder | Size of the files | Files |
+| ------ | ----------------- | ----- |
+| `cmaps` | 1,167,747 bytes | 169 |
+| `standard_fonts` | 780,306 bytes | 16 |
 
-The measurement that decides it is what happens without them. The font folder
-was pointed at a directory that does not exist, and a document naming
-Helvetica without embedding it still drew its text, because pdfjs carries the
-fourteen standard fonts itself. So for every document the tests cover, these
-folders do nothing whatever.
+Each document below names a font and does not embed it. The number is the
+count of dark pixels on the page, in Chrome 159 on macOS:
 
-They are kept for the documents the tests do not cover. A PDF holding
-Japanese, Chinese, Korean, Arabic or Cyrillic text needs the character maps to
-know which glyph a code point means, and without them that text does not
-render. Nothing in the suite has such a document, so this is reasoning and not
-measurement, and it is written as reasoning on purpose.
+| Text | With both folders | Without `cmaps` | Without `standard_fonts` |
+| ---- | ----------------- | --------------- | ------------------------ |
+| Japanese, `90ms-RKSJ-H` | 6542 | **0** | 6542 |
+| Japanese, `UniJIS-UTF16-H` | 6542 | **0** | 6542 |
+| Japanese, `Identity-H` | 7429 | **0** | 7429 |
+| Chinese, `GBK-EUC-H` | 2649 | **0** | 2649 |
+| Chinese, `ETen-B5-H` | 3367 | **0** | 3367 |
+| Korean, `KSCms-UHC-H` | 3374 | **0** | 3374 |
+| Cyrillic, through glyph names | 5787 | 5787 | 5787 |
+| Helvetica | 7800 | 7800 | 7800 |
+| Courier | 6358 | 6358 | 6358 |
+| Symbol | 6825 | 6825 | 7170 |
+| ZapfDingbats | 8416 | 8416 | 8491 |
 
-Keeping them costs 2.4 MB of build output and nothing at all to a visitor,
-because a file is fetched only when a document asks for it. Dropping them
-costs a PDF in a writing system the author cannot read coming out blank,
-silently, with no error anywhere.
+- **`cmaps` stays.** All the text goes missing without it, and nothing
+  reports an error.
+- **`standard_fonts` stays.** pdfjs asks for the Symbol and ZapfDingbats files
+  each time. Without them it used the fonts of this Mac, and the shapes were
+  different. A computer without those fonts was not measured. pdfjs also names
+  this folder as the last place to look when the computer has no Helvetica or
+  Courier.
 
-**What would change the answer.** One test with a document in a non-Latin
-writing system, run with the maps removed. If the text still draws, the maps
-go. Until somebody does that, 2.4 MB of build output is the cheaper side of
-the bet.
+**The first measurement was wrong, and the reason is worth knowing.** It said
+that the folders do nothing, and that was true: pdfjs never fetched one file
+from them. It reads the address of the page before each request, the tool runs
+in a worker, and a worker has no page. pdfjs caught the error and continued.
+So the text was blank with the folders and without them. When a file seems to
+have no effect, look first at whether the program asked for it.
+
+A second fault had the same cause. A font that a document **does** embed was
+never loaded, and its letters came out as empty boxes. An empty box has dark
+pixels, so a count alone did not show it. The test now compares a row of I
+with a row of M.
+
+**What would change the answer.** A version of pdfjs that carries the maps
+itself. The browser tests that draw Japanese, Chinese and Korean text fail
+when the maps are absent.
 
 ---
 

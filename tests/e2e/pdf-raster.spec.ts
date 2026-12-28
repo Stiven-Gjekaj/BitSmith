@@ -60,12 +60,9 @@ test("converts only the pages in the requested range", async ({ page }) => {
  * and nothing on the page would look wrong. Counting the dark pixels is the
  * only assertion a blank page cannot pass.
  *
- * What this does not prove is worth writing down, because it was written to
- * prove it and does not. Pointing standardFontDataUrl at a folder that does
- * not exist was measured and this test still passed: pdfjs draws the fourteen
- * standard fonts without fetching anything. So the copied font folder is not
- * what keeps this page readable, and its value is for documents this test
- * does not cover, such as text that is not Latin.
+ * This does not prove that the copied font folder is necessary. pdfjs takes
+ * Helvetica from the computer of the visitor, so this page is readable with
+ * the folder and without it. The tests for other fonts are further down.
  */
 test("really draws the text on the page", async ({ page }) => {
   test.setTimeout(120_000);
@@ -192,8 +189,9 @@ async function madeOf(pages: number): Promise<Uint8Array> {
  * and passed with the font folder pointed at a directory that does not exist,
  * which is precisely the failure it was written to catch.
  *
- * Naming the font without embedding it is what a word processor does, and it
- * is why the folder has to be served.
+ * Naming the font without embedding it is what a word processor does. pdfjs
+ * asks this site for Symbol, and asks the computer of the visitor for
+ * Helvetica.
  */
 function withUnembeddedFont(name = "Helvetica"): Uint8Array {
   return documentOf("(HELLO)", [

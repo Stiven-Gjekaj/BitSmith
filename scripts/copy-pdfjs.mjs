@@ -5,12 +5,11 @@
  * code. It asks for them over the network when a document needs one, from a
  * folder the caller has to name.
  *
- * How much this matters was measured rather than assumed, and the answer is
- * narrower than expected. With the font folder pointed at a directory that
- * does not exist, a document naming Helvetica without embedding it still drew
- * its text: pdfjs carries the fourteen standard fonts itself. The folders
- * earn their place for the documents beyond that, above all text that is not
- * Latin, which needs the character maps.
+ * Both folders were measured, and both stay. Without the character maps,
+ * Japanese, Chinese and Korean text in a font that is not embedded comes out
+ * blank. pdfjs takes most standard fonts from the computer of the visitor,
+ * but it asks this site for Symbol and ZapfDingbats. docs/milestones.md has
+ * the numbers, and tests/e2e/pdf-raster.spec.ts fails without the folders.
  *
  * Where this does fail, it fails silently. Nothing throws, a picture is still
  * produced, and the text is simply missing from it.
