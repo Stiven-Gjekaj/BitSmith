@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { exifBlock } from "../../../tests/support/exif";
 import { decode, encode } from "../../lib/image/codecs";
-import { run } from "./engine";
+import { describeRemoval, run } from "./engine";
 
 const png = new Uint8Array(readFileSync("tests/fixtures/gradient.png"));
 const jpg = new Uint8Array(readFileSync("tests/fixtures/gradient.jpg"));
@@ -97,6 +98,23 @@ describe("the strip metadata engine", () => {
     expect(result.bytes.length).toBeLessThan(marked.length);
   });
 
+  /**
+   * A file with only a date must not tell the visitor that a location went.
+   * The whole sentence is compared, so a kind too many also fails.
+   */
+  it("names what it removed, and nothing more", async () => {
+    const block = exifBlock({ first: [0x0132] });
+    const body = [...Buffer.from("Exif\0\0"), ...block];
+    const dated = new Uint8Array([
+      ...jpg.subarray(0, 2),
+      ...[0xff, 0xe1, 0, body.length + 2],
+      ...body,
+      ...jpg.subarray(2),
+    ]);
+    const [result] = await run([file("dated.jpg", dated)], {}, () => {});
+    expect(result.note).toBe("Removed the date. The picture is untouched.");
+  });
+
   it("reports progress that ends at one", async () => {
     const seen: number[] = [];
     await run([file("a.jpg", jpg), file("b.png", png)], {}, (value) =>
@@ -104,5 +122,33 @@ describe("the strip metadata engine", () => {
     );
     expect(seen[seen.length - 1]).toBe(1);
     expect([...seen].sort((a, b) => a - b)).toEqual(seen);
+  });
+});
+
+describe("describeRemoval", () => {
+  it.each([
+    [["place"], "the place"],
+    [["camera"], "the camera"],
+    [["date"], "the date"],
+    [["software"], "the name of the software"],
+    [["date", "place"], "the place and the date"],
+    [["date", "camera", "place"], "the place, the camera and the date"],
+  ] as const)("names %s as %s", (kinds, words) => {
+    expect(describeRemoval(4182, new Set(kinds))).toBe(
+      `Removed ${words}. The picture is untouched.`,
+    );
+  });
+
+  /** A comment can hold anything, so only its size is known. */
+  it("gives the size when it cannot name what went", () => {
+    expect(describeRemoval(4182, new Set())).toBe(
+      "Removed 4182 bytes of metadata. The picture is untouched.",
+    );
+  });
+
+  it("says that a file carried nothing", () => {
+    expect(describeRemoval(0, new Set())).toBe(
+      "This file carried no metadata. It is unchanged.",
+    );
   });
 });

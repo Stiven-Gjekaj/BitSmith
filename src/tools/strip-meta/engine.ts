@@ -1,4 +1,5 @@
 import { type DecodableFormat, MIME, sniff } from "../../lib/image/codecs";
+import type { MetadataKind } from "../../lib/image/exif";
 import type { Engine } from "../../lib/pipeline/types";
 import { stripJpeg } from "./jpeg";
 import { stripPng } from "./png";
@@ -66,6 +67,39 @@ function canStrip(format: DecodableFormat): format is Strippable {
   return format in STRIPPERS;
 }
 
+/** The words for each kind, in the order that the sentence uses. */
+const KIND_WORDS: Array<[MetadataKind, string]> = [
+  ["place", "the place"],
+  ["camera", "the camera"],
+  ["date", "the date"],
+  ["software", "the name of the software"],
+];
+
+/**
+ * Tells the visitor what went.
+ *
+ * Size alone cannot say this. A visitor usually worries about one thing, and
+ * most often it is the location, so the kinds that were found are named. The
+ * number of bytes is the answer only when no kind was recognised.
+ */
+export function describeRemoval(
+  removed: number,
+  kinds: ReadonlySet<MetadataKind>,
+): string {
+  if (removed === 0) {
+    return "This file carried no metadata. It is unchanged.";
+  }
+  const words = KIND_WORDS.filter(([kind]) => kinds.has(kind)).map(
+    ([, word]) => word,
+  );
+  const last = words.pop();
+  const what =
+    last === undefined
+      ? `${removed} bytes of metadata`
+      : [words.join(", "), last].filter(Boolean).join(" and ");
+  return `Removed ${what}. The picture is untouched.`;
+}
+
 export const run: Engine<StripOptions> = async (
   files,
   _options,
@@ -98,19 +132,13 @@ export const run: Engine<StripOptions> = async (
       );
     }
 
-    const { bytes, removed } = STRIPPERS[format](file.bytes);
+    const { bytes, removed, kinds } = STRIPPERS[format](file.bytes);
 
     results.push({
       name: file.name,
       type: MIME[format],
       bytes,
-      // Size alone cannot say this. A file that carried nothing comes back
-      // the same size as one whose metadata was removed but was tiny, and the
-      // visitor cannot tell the difference from the number on screen.
-      note:
-        removed === 0
-          ? "This file carried no metadata. It is unchanged."
-          : `Removed ${removed} bytes of metadata. The picture is untouched.`,
+      note: describeRemoval(removed, kinds),
     });
   }
 

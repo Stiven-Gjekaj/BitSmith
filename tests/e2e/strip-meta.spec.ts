@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { exifBlock } from "../support/exif";
 import { giveImage, resultBytes, resultName, runAndWait, toolReady } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
@@ -50,15 +51,33 @@ test("takes a location out of a photograph", async ({ page }) => {
   expect([...bytes.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
 });
 
+/** The sentence names the location, because that is the usual worry. */
+test("says that the location went", async ({ page }) => {
+  await toolReady(page);
+  await page.setInputFiles('input[type="file"]', {
+    name: "holiday.jpg",
+    mimeType: "image/jpeg",
+    buffer: withExif(Buffer.from(exifBlock({ first: [0x010f], place: [2] }))),
+  });
+
+  await runAndWait(page, /Clean the picture/);
+
+  await expect(
+    page.getByText("Removed the place and the camera."),
+  ).toBeVisible();
+});
+
 /**
  * Splices an Exif segment into the committed JPEG fixture.
  *
  * Built here rather than committed as a second fixture, so the test states
  * exactly what it put in and can then assert that precisely that came out.
  */
-function withExif(): Buffer {
+function withExif(
+  content = Buffer.from("GPS 51.5074N 0.1278W", "latin1"),
+): Buffer {
   const plain = readFileSync("tests/fixtures/gradient.jpg");
-  const body = Buffer.from("Exif\0\0GPS 51.5074N 0.1278W", "latin1");
+  const body = Buffer.concat([Buffer.from("Exif\0\0", "latin1"), content]);
   const header = Buffer.from([0xff, 0xe1, 0, body.length + 2]);
   return Buffer.concat([
     plain.subarray(0, 2),
