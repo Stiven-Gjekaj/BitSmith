@@ -31,6 +31,12 @@
  *     sips -s format gif tests/fixtures/gradient.png \
  *       --out tests/fixtures/gradient.gif
  *
+ * `gradient.jp2` is JPEG 2000, for the test that draws a PDF with such an
+ * image. It was made on macOS from the same PNG:
+ *
+ *     sips -s format jp2 tests/fixtures/gradient.png \
+ *       --out tests/fixtures/gradient.jp2
+ *
  * The animated GIF that the codec tests use is not committed at all. It is
  * two frames of two pixels, built inside the test with omggif's writer,
  * because what makes that case interesting is that the frames differ, and

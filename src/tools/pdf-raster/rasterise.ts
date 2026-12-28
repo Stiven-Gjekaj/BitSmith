@@ -62,13 +62,17 @@ export async function rasterise(
   const base = import.meta.env.BASE_URL;
   const task = pdfjs.getDocument({
     data: bytes,
-    // Both of these are folders this site serves, copied in at build time.
+    // All of these are folders this site serves, copied in at build time.
     // Japanese, Chinese and Korean text in a font that is not embedded comes
     // out blank without the maps, and nothing throws. docs/milestones.md
     // has the measurements.
     standardFontDataUrl: `${base}pdfjs/standard_fonts/`,
     cMapUrl: `${base}pdfjs/cmaps/`,
     cMapPacked: true,
+    // The decoders for JPEG 2000 and JBIG2, which are what a scanner writes,
+    // and the reader of colour profiles. Without this address pdfjs leaves
+    // the image out of the page, and nothing throws.
+    wasmUrl: `${base}pdfjs/wasm/`,
     // The other way to get these files reads `document` for the address of the
     // page. That throws in a worker before any request leaves, and pdfjs hides
     // the error, so the folders were served and never used.

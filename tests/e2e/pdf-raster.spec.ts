@@ -235,6 +235,63 @@ test("hides what a soft mask hides", async ({ page }) => {
   expect(colours).toEqual([RED, WHITE]);
 });
 
+/**
+ * The two image formats that pdfjs reads with WebAssembly files of this site.
+ *
+ * Without the files the image is left out of the page, and nothing reports an
+ * error. Scanners write both formats, so then the full page is white.
+ */
+test("draws a JPEG 2000 image", async ({ page }) => {
+  test.setTimeout(120_000);
+  // The picture that scripts/make-fixtures.mjs describes: red grows to the
+  // right, green grows to the bottom, and blue stays at 128.
+  const image = readFileSync("tests/fixtures/gradient.jp2");
+  expect(image.subarray(4, 8).toString("latin1")).toBe("jP  ");
+  await give(
+    page,
+    withImage(
+      "/Width 64/Height 48/ColorSpace/DeviceRGB/BitsPerComponent 8" +
+        "/Filter/JPXDecode",
+      image,
+    ),
+  );
+
+  await runAndWait(page, /Turn the pages into pictures/);
+
+  const [topLeft, topRight, bottomLeft] = await coloursAt(
+    page,
+    await resultBytes(page),
+    [
+      [0.02, 0.02],
+      [0.98, 0.02],
+      [0.02, 0.98],
+    ],
+  );
+  expectNear(topLeft, [0, 0, 128]);
+  expectNear(topRight, [255, 0, 128]);
+  expectNear(bottomLeft, [0, 255, 128]);
+});
+
+test("draws a JBIG2 image", async ({ page }) => {
+  test.setTimeout(120_000);
+  await give(
+    page,
+    withImage(
+      "/Width 64/Height 56/ColorSpace/DeviceGray/BitsPerComponent 1" +
+        "/Filter/JBIG2Decode",
+      halfBlackJbig2(),
+    ),
+  );
+
+  await runAndWait(page, /Turn the pages into pictures/);
+
+  const colours = await coloursAt(page, await resultBytes(page), [
+    [0.25, 0.5],
+    [0.75, 0.5],
+  ]);
+  expect(colours).toEqual([[0, 0, 0], WHITE]);
+});
+
 test("refuses something that is not a PDF", async ({ page }) => {
   await toolReady(page);
   await page.setInputFiles('input[type="file"]', {
@@ -380,6 +437,48 @@ function pageOf(
   return new Uint8Array(Buffer.from(pdf, "latin1"));
 }
 
+/** A page that one image fills. */
+function withImage(entries: string, image: Uint8Array): Uint8Array {
+  return pageOf("300 0 0 200 0 0 cm /I Do", "/XObject<</I 5 0 R>>", [
+    streamOf(
+      `/Type/XObject/Subtype/Image${entries}`,
+      Buffer.from(image).toString("latin1"),
+    ),
+  ]);
+}
+
+/**
+ * A JBIG2 image of 64 by 56 pixels, with the left half black.
+ *
+ * No tool in this project writes JBIG2, so the bits are written here. They
+ * are the codes of a fax machine, which JBIG2 can hold as they are.
+ */
+function halfBlackJbig2(): Uint8Array {
+  // No white, then 32 black pixels, then white to the end of the row.
+  const firstRow = "001" + "00110101" + "000001101010" + "1";
+  // Each row after it says three times that nothing changed.
+  const bits = firstRow + "111".repeat(55) + "000000000001".repeat(2);
+  const rows = (bits.match(/.{1,8}/g) ?? []).map((byte) =>
+    Number.parseInt(byte.padEnd(8, "0"), 2),
+  );
+  const uint32 = (value: number) => [0, 0, value >> 8, value & 255];
+  const segment = (index: number, type: number, data: number[]) => [
+    ...uint32(index),
+    type,
+    0,
+    1,
+    ...uint32(data.length),
+    ...data,
+  ];
+  const size = [...uint32(64), ...uint32(56)];
+  const zeros = [...uint32(0), ...uint32(0)];
+  return new Uint8Array([
+    // The page, and then one area that covers it.
+    ...segment(0, 48, [...size, ...zeros, 0, 0, 0]),
+    ...segment(1, 38, [...size, ...zeros, 0, 1, ...rows]),
+  ]);
+}
+
 type Colour = [number, number, number];
 
 const RED: Colour = [255, 0, 0];
@@ -414,6 +513,13 @@ async function coloursAt(
     },
     { data: Array.from(bytes), places },
   );
+}
+
+/** JPEG 2000 can lose detail, so its colours are near and not equal. */
+function expectNear(actual: Colour, wanted: Colour): void {
+  actual.forEach((value, at) => {
+    expect(Math.abs(value - wanted[at])).toBeLessThan(20);
+  });
 }
 
 /** Counts how many pixels are dark, by decoding the PNG in the browser. */
