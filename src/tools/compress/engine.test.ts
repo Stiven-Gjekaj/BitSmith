@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { decode, encode } from "../../lib/image/codecs";
 import { DEFAULTS, run } from "./engine";
 
 const png = new Uint8Array(readFileSync("tests/fixtures/gradient.png"));
@@ -32,6 +33,35 @@ describe("the compress engine", () => {
     expect(result.bytes.length).toBeLessThanOrEqual(target);
     expect(result.name).toBe("holiday.jpg");
   });
+
+  /**
+   * The input is under the target here, and that proves nothing about the
+   * output. A picture that was saved at a low quality gets larger when it is
+   * written again at a high one. So an engine that looks at the size of the
+   * input and skips the search gives back a file over the limit.
+   *
+   * The two checks before the run keep this test honest. Without them, a
+   * change in an encoder could remove the special case, and the test would
+   * then pass for the wrong reason.
+   */
+  it.each(["jpeg", "webp", "avif"] as const)(
+    "stays inside the size when a small source grows as %s",
+    async (format) => {
+      const source = await encode(await decode(png), format, 20);
+      const target = source.length + 64;
+      const best = await encode(await decode(source), format, 100);
+      expect(source.length).toBeLessThan(target);
+      expect(best.length).toBeGreaterThan(target);
+
+      const [result] = await run(
+        [{ name: `small.${format}`, bytes: source, type: `image/${format}` }],
+        { targetBytes: target, format },
+        () => {},
+      );
+      expect(result.bytes.length).toBeGreaterThan(0);
+      expect(result.bytes.length).toBeLessThanOrEqual(target);
+    },
+  );
 
   it("reports the input size, output size, and quality", async () => {
     const target = 1200;
