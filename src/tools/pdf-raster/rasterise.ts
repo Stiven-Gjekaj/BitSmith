@@ -67,6 +67,11 @@ export async function rasterise(
     standardFontDataUrl: `${base}pdfjs/standard_fonts/`,
     cMapUrl: `${base}pdfjs/cmaps/`,
     cMapPacked: true,
+    // pdfjs puts each font of a document into the font set of the page, and it
+    // looks for that set on `document`. A worker has no document, so pdfjs
+    // skipped the font without an error and each letter drew as an empty box.
+    // A worker does have a font set of its own, and this gives it to pdfjs.
+    ownerDocument: { fonts: self.fonts } as unknown as HTMLDocument,
   });
 
   const document = await task.promise;

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { PDFDocument, rgb } from "pdf-lib";
 import { expect, test } from "@playwright/test";
 import { resultBytes, runAndWait, sniff, toolReady } from "./helpers";
@@ -79,6 +80,29 @@ test("really draws the text on the page", async ({ page }) => {
   expect(dark).toBeGreaterThan(500);
 });
 
+/**
+ * Proves that a font inside the document is the font that draws its text.
+ *
+ * Counting dark pixels alone does not prove it. A glyph that is missing draws
+ * as an empty box, and a box has dark pixels too. But every box is the same,
+ * so a row of M and a row of I then give the same count. With the real font
+ * an M holds far more ink than an I.
+ */
+test("draws the letters of a font that the document carries", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const ink: number[] = [];
+  for (const text of ["IIIII", "MMMMM"]) {
+    await page.goto("./pdf-to-image/");
+    await give(page, withEmbeddedFont(text));
+    await runAndWait(page, /Turn the pages into pictures/);
+    ink.push(await countDarkPixels(page, await resultBytes(page)));
+  }
+  expect(ink[0]).toBeGreaterThan(500);
+  expect(ink[1]).toBeGreaterThan(ink[0] * 1.5);
+});
+
 test("refuses something that is not a PDF", async ({ page }) => {
   await toolReady(page);
   await page.setInputFiles('input[type="file"]', {
@@ -127,15 +151,40 @@ async function madeOf(pages: number): Promise<Uint8Array> {
  * Naming the font without embedding it is what a word processor does, and it
  * is why the folder has to be served.
  */
-function withUnembeddedFont(): Uint8Array {
-  const content = "BT /F1 48 Tf 20 90 Td (HELLO) Tj ET\n";
+function withUnembeddedFont(name = "Helvetica"): Uint8Array {
+  return documentOf("(HELLO)", [
+    `<</Type/Font/Subtype/Type1/BaseFont/${name}>>`,
+  ]);
+}
+
+/** A document that carries a whole TrueType font. */
+function withEmbeddedFont(text: string): Uint8Array {
+  const font = readFileSync(
+    "node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf",
+  ).toString("latin1");
+  const widths = Array(26).fill(850).join(" ");
+  return documentOf(`(${text})`, [
+    "<</Type/Font/Subtype/TrueType/BaseFont/ABCDEF+Carried" +
+      `/FirstChar 65/LastChar 90/Widths[${widths}]` +
+      "/Encoding/WinAnsiEncoding/FontDescriptor 6 0 R>>",
+    "<</Type/FontDescriptor/FontName/ABCDEF+Carried/Flags 32" +
+      "/FontBBox[0 -200 1000 900]/ItalicAngle 0/Ascent 900/Descent -200" +
+      "/CapHeight 700/StemV 80/FontFile2 7 0 R>>",
+    `<</Length ${font.length}/Length1 ${font.length}>>` +
+      `stream\n${font}\nendstream`,
+  ]);
+}
+
+/** One page that shows a text in the first of the font objects given. */
+function documentOf(text: string, fontObjects: string[]): Uint8Array {
+  const content = `BT /F1 48 Tf 20 90 Td ${text} Tj ET\n`;
   const objects = [
     "<</Type/Catalog/Pages 2 0 R>>",
     "<</Type/Pages/Kids[3 0 R]/Count 1>>",
     "<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]" +
-      "/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>",
-    "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+      "/Resources<</Font<</F1 5 0 R>>>>/Contents 4 0 R>>",
     `<</Length ${content.length}>>stream\n${content}endstream`,
+    ...fontObjects,
   ];
 
   let pdf = "%PDF-1.4\n";
