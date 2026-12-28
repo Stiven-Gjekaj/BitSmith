@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
+import { exifBlock } from "../../../tests/support/exif";
 import { decode, encode } from "../../lib/image/codecs";
 import { stripWebp } from "./webp";
 
@@ -20,8 +21,14 @@ beforeAll(async () => {
 });
 
 /** Puts a chunk in after the VP8X, and sets its bit in the flags. */
-function withChunk(base: Uint8Array, name: string, body: string, flag: number) {
-  const payload = new TextEncoder().encode(body);
+function withChunk(
+  base: Uint8Array,
+  name: string,
+  body: string | Uint8Array,
+  flag: number,
+) {
+  const payload =
+    typeof body === "string" ? new TextEncoder().encode(body) : body;
   const padded = payload.length + (payload.length % 2);
   const chunk = new Uint8Array(8 + padded);
   for (let i = 0; i < 4; i += 1) {
@@ -154,5 +161,21 @@ describe("stripWebp", () => {
     const { bytes, removed } = stripWebp(broken);
     expect(removed).toBe(0);
     expect(bytes.length).toBe(broken.length);
+  });
+
+  it("names what the Exif chunk held", () => {
+    const block = exifBlock({ first: [0x010f], place: [0x0002] });
+    const { kinds } = stripWebp(withChunk(withAlpha, "EXIF", block, 0x08));
+    expect([...kinds].sort()).toEqual(["camera", "place"]);
+  });
+
+  it("names what the XMP chunk held", () => {
+    const packet = '<x xmp:CreatorTool="abc"/>';
+    const { kinds } = stripWebp(withChunk(withAlpha, "XMP ", packet, 0x04));
+    expect([...kinds]).toEqual(["software"]);
+  });
+
+  it("names nothing for a file that carried nothing", () => {
+    expect([...stripWebp(plain).kinds]).toEqual([]);
   });
 });

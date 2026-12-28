@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { exifBlock } from "../../../tests/support/exif";
 import { withOrientation } from "../../../tests/support/orientation";
 import { decode } from "../../lib/image/codecs";
 import {
@@ -34,8 +35,9 @@ function withSegment(marker: number, body: string): Uint8Array {
 }
 
 /** One segment, marker and length included. */
-function segment(marker: number, body: string): Uint8Array {
-  const payload = new TextEncoder().encode(body);
+function segment(marker: number, body: string | Uint8Array): Uint8Array {
+  const payload =
+    typeof body === "string" ? new TextEncoder().encode(body) : body;
   const out = new Uint8Array(payload.length + 4);
   out[0] = 0xff;
   out[1] = marker;
@@ -220,5 +222,51 @@ describe("stripJpeg, on a photograph that records its own rotation", () => {
     // Decoding now honours the tag, so the sides come back swapped. That is
     // the proof the tag survived in a form a decoder can actually read.
     expect([after.width, after.height]).toEqual([48, 64]);
+  });
+});
+
+describe("stripJpeg, on what it took out", () => {
+  const exif = (...args: Parameters<typeof exifBlock>) =>
+    segment(
+      0xe1,
+      new Uint8Array([...Buffer.from("Exif\0\0"), ...exifBlock(...args)]),
+    );
+  const xmp = (body: string) =>
+    segment(0xe1, `http://ns.adobe.com/xap/1.0/\0${body}`);
+  const kinds = (...segments: Uint8Array[]) => [
+    ...stripJpeg(withSegments(...segments)).kinds,
+  ];
+
+  it("names what the Exif block held", () => {
+    expect(kinds(exif({ first: [0x0132] }))).toEqual(["date"]);
+    expect(kinds(exif({ place: [0x0002] }))).toEqual(["place"]);
+  });
+
+  it("names what the XMP packet held", () => {
+    expect(kinds(xmp('<x exif:GPSLatitude="51,30N"/>'))).toEqual(["place"]);
+  });
+
+  it("adds up every block that it drops", () => {
+    expect(
+      kinds(exif({ first: [0x0132] }), xmp('<x tiff:Make="abc"/>')).sort(),
+    ).toEqual(["camera", "date"]);
+  });
+
+  it("names nothing for a file that carried nothing", () => {
+    expect(kinds()).toEqual([]);
+  });
+
+  /** The file comes back whole, so nothing in it was removed. */
+  it("names nothing when it gives a damaged file back", () => {
+    const broken = withSegments(
+      exif({ place: [0x0002] }),
+      segment(0xfe, "abc"),
+    );
+    const comment = 2 + exif({ place: [0x0002] }).length;
+    broken[comment + 2] = 0xff;
+    broken[comment + 3] = 0xff;
+    const { kinds: found, removed } = stripJpeg(broken);
+    expect(removed).toBe(0);
+    expect([...found]).toEqual([]);
   });
 });

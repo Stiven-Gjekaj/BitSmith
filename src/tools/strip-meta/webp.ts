@@ -1,4 +1,6 @@
-import type { StripResult } from "./jpeg";
+import { type MetadataKind, readExifKinds } from "../../lib/image/exif";
+import { addKinds, type StripResult, untouched } from "./jpeg";
+import { readXmpKinds } from "./xmp";
 
 /**
  * Removes the metadata from a WebP without touching the picture.
@@ -42,6 +44,7 @@ export function stripWebp(input: Uint8Array): StripResult {
   const pieces: Uint8Array[] = [];
   let at = 12;
   let found = false;
+  const kinds = new Set<MetadataKind>();
 
   while (at + 8 <= input.length) {
     const chunk = name(at);
@@ -51,11 +54,16 @@ export function stripWebp(input: Uint8Array): StripResult {
 
     if (size < 0 || end > input.length) {
       // Damaged. Give it back rather than write half a file.
-      return { bytes: input, removed: 0 };
+      return untouched(input);
     }
 
     if (DROPPED.has(chunk)) {
       found = true;
+      const body = input.subarray(at + 8, at + 8 + size);
+      addKinds(
+        kinds,
+        chunk === "EXIF" ? readExifKinds(body) : readXmpKinds(body),
+      );
     } else {
       const piece = input.slice(at, end);
       if (chunk === "VP8X") {
@@ -69,7 +77,7 @@ export function stripWebp(input: Uint8Array): StripResult {
   }
 
   if (!found) {
-    return { bytes: input, removed: 0 };
+    return untouched(input);
   }
 
   let size = 12;
@@ -90,5 +98,5 @@ export function stripWebp(input: Uint8Array): StripResult {
   // tells a reader the file is longer than it is.
   new DataView(bytes.buffer).setUint32(4, bytes.length - 8, true);
 
-  return { bytes, removed: input.length - bytes.length };
+  return { bytes, removed: input.length - bytes.length, kinds };
 }

@@ -1,4 +1,6 @@
-import type { StripResult } from "./jpeg";
+import { type MetadataKind, readExifKinds } from "../../lib/image/exif";
+import { addKinds, type StripResult, untouched } from "./jpeg";
+import { readXmpKinds } from "./xmp";
 
 /**
  * Removes the metadata from a PNG without touching the picture.
@@ -28,6 +30,30 @@ const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
  */
 const DROPPED = new Set(["tEXt", "zTXt", "iTXt", "eXIf", "tIME"]);
 
+/** Names what one dropped chunk holds. */
+function readChunkKinds(name: string, body: Uint8Array): Set<MetadataKind> {
+  if (name === "eXIf") {
+    return readExifKinds(body);
+  }
+  if (name === "tIME") {
+    return new Set(["date"]);
+  }
+  // A text chunk starts with a keyword and a zero byte. The PNG specification
+  // gives the names for the software and the date, and XMP has its own. It
+  // allows 79 bytes for a keyword, so a longer one is not looked at.
+  const head = body.subarray(0, 80);
+  const keyword = String.fromCharCode(
+    ...head.subarray(0, Math.max(0, head.indexOf(0))),
+  );
+  if (keyword === "XML:com.adobe.xmp") {
+    return readXmpKinds(body);
+  }
+  if (keyword === "Software") {
+    return new Set(["software"]);
+  }
+  return new Set(keyword === "Creation Time" ? ["date"] : []);
+}
+
 export function stripPng(input: Uint8Array): StripResult {
   const signed =
     input.length > 8 && SIGNATURE.every((byte, at) => input[at] === byte);
@@ -38,6 +64,7 @@ export function stripPng(input: Uint8Array): StripResult {
   const keep: Array<[number, number]> = [[0, 8]];
   let at = 8;
   let removed = 0;
+  const kinds = new Set<MetadataKind>();
 
   while (at + 8 <= input.length) {
     const length =
@@ -51,11 +78,12 @@ export function stripPng(input: Uint8Array): StripResult {
     // A length that runs past the end means the file is damaged. Give it back
     // untouched rather than write half of it.
     if (length < 0 || end > input.length) {
-      return { bytes: input, removed: 0 };
+      return untouched(input);
     }
 
     if (DROPPED.has(name)) {
       removed += end - at;
+      addKinds(kinds, readChunkKinds(name, input.subarray(at + 8, end - 4)));
     } else {
       keep.push([at, end]);
     }
@@ -77,5 +105,5 @@ export function stripPng(input: Uint8Array): StripResult {
     written += to - from;
   }
 
-  return { bytes, removed };
+  return { bytes, removed, kinds };
 }

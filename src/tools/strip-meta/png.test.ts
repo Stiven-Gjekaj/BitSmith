@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import { exifBlock } from "../../../tests/support/exif";
 import { decode } from "../../lib/image/codecs";
 import { stripPng } from "./png";
 
@@ -14,8 +15,9 @@ const plain = new Uint8Array(readFileSync("tests/fixtures/gradient.png"));
  * because the file would be rejected before anything was stripped, so it is
  * computed rather than invented.
  */
-function withChunk(name: string, body: string): Uint8Array {
-  const payload = new TextEncoder().encode(body);
+function withChunk(name: string, body: string | Uint8Array): Uint8Array {
+  const payload =
+    typeof body === "string" ? new TextEncoder().encode(body) : body;
   const chunk = new Uint8Array(payload.length + 12);
   const view = new DataView(chunk.buffer);
   view.setUint32(0, payload.length);
@@ -105,5 +107,27 @@ describe("stripPng", () => {
     const { bytes, removed } = stripPng(broken);
     expect(removed).toBe(0);
     expect(bytes.length).toBe(broken.length);
+  });
+
+  it.each([
+    ["eXIf", exifBlock({ place: [0x0002] }), ["place"]],
+    ["eXIf", exifBlock({ first: [0x0132] }), ["date"]],
+    ["tIME", "\0\0\0\0\0\0\0", ["date"]],
+    ["tEXt", "Software\0Some Editor", ["software"]],
+    ["zTXt", "Software\0\0abc", ["software"]],
+    ["tEXt", "Creation Time\0today", ["date"]],
+    ["iTXt", 'XML:com.adobe.xmp\0\0\0\0\0<x tiff:Make="abc"/>', ["camera"]],
+    ["tEXt", "Author\0Software", []],
+  ])("names what a %s chunk held", (name, body, kinds) => {
+    expect([...stripPng(withChunk(name, body)).kinds]).toEqual(kinds);
+  });
+
+  it("takes a large chunk that has no keyword", () => {
+    const body = "a".repeat(500_000);
+    expect([...stripPng(withChunk("tEXt", body)).kinds]).toEqual([]);
+  });
+
+  it("names nothing for a file that carried nothing", () => {
+    expect([...stripPng(plain).kinds]).toEqual([]);
   });
 });

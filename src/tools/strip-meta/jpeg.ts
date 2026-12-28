@@ -13,8 +13,11 @@
  */
 import {
   buildOrientationSegment,
+  type MetadataKind,
+  readExifKinds,
   readJpegOrientation,
 } from "../../lib/image/exif";
+import { readXmpKinds } from "./xmp";
 
 /** Segments carrying no length: start of image, restart marks, and 0x01. */
 const STANDALONE = new Set([0xd8, 0x01]);
@@ -46,6 +49,30 @@ export interface StripResult {
   bytes: Uint8Array;
   /** How many bytes of metadata went. Zero means there was none to remove. */
   removed: number;
+  /**
+   * What the removed bytes said, as far as this can read it. An empty set
+   * does not mean that they said nothing: a comment is free text.
+   */
+  kinds: Set<MetadataKind>;
+}
+
+/** The answer for a file that comes back exactly as it arrived. */
+export const untouched = (input: Uint8Array): StripResult => ({
+  bytes: input,
+  removed: 0,
+  kinds: new Set(),
+});
+
+/** Adds every kind in one set to another. */
+export function addKinds(to: Set<MetadataKind>, from: Set<MetadataKind>) {
+  for (const kind of from) {
+    to.add(kind);
+  }
+}
+
+/** APP1 holds Exif or XMP, and the name at the start says which. */
+function readApp1Kinds(body: Uint8Array): Set<MetadataKind> {
+  return body[0] === 0x45 ? readExifKinds(body) : readXmpKinds(body);
 }
 
 export function stripJpeg(input: Uint8Array): StripResult {
@@ -68,6 +95,7 @@ export function stripJpeg(input: Uint8Array): StripResult {
   if (orientation !== null && orientation !== 1) {
     pieces.push(buildOrientationSegment(orientation));
   }
+  const kinds = new Set<MetadataKind>();
   let at = 2;
   let removed = 0;
 
@@ -76,7 +104,7 @@ export function stripJpeg(input: Uint8Array): StripResult {
       // Not on a marker. The file is damaged or is not shaped the way this
       // expects, and guessing from here would corrupt the picture. Give the
       // input back untouched rather than write something broken.
-      return { bytes: input, removed: 0 };
+      return untouched(input);
     }
 
     // A run of 0xFF bytes before a marker is legal padding.
@@ -85,7 +113,7 @@ export function stripJpeg(input: Uint8Array): StripResult {
       markerAt += 1;
     }
     if (markerAt >= input.length) {
-      return { bytes: input, removed: 0 };
+      return untouched(input);
     }
     const marker = input[markerAt];
 
@@ -106,16 +134,19 @@ export function stripJpeg(input: Uint8Array): StripResult {
     }
 
     if (markerAt + 2 >= input.length) {
-      return { bytes: input, removed: 0 };
+      return untouched(input);
     }
     const length = (input[markerAt + 1] << 8) | input[markerAt + 2];
     const end = markerAt + 1 + length;
     if (length < 2 || end > input.length) {
-      return { bytes: input, removed: 0 };
+      return untouched(input);
     }
 
     if (isDropped(marker)) {
       removed += end - at;
+      if (marker === 0xe1) {
+        addKinds(kinds, readApp1Kinds(input.subarray(markerAt + 3, end)));
+      }
     } else {
       pieces.push(input.subarray(at, end));
     }
@@ -136,5 +167,5 @@ export function stripJpeg(input: Uint8Array): StripResult {
   // What the visitor is told is the net change, which is what they can see on
   // the file. Counting the removed block while ignoring the replacement would
   // overstate it by 34 bytes.
-  return { bytes, removed: Math.max(0, input.length - bytes.length) };
+  return { bytes, removed: Math.max(0, input.length - bytes.length), kinds };
 }
