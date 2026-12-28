@@ -1,5 +1,6 @@
 import type { RawImage } from "../../lib/image/codecs";
 import { parsePageRange } from "../pdf-pages/engine";
+import { WorkerCanvasFactory, WorkerFilterFactory } from "./worker-factories";
 
 /**
  * Draws the pages of a PDF, one at a time.
@@ -77,6 +78,10 @@ export async function rasterise(
     // skipped the font without an error and each letter drew as an empty box.
     // A worker does have a font set of its own, and this gives it to pdfjs.
     ownerDocument: { fonts: self.fonts } as unknown as HTMLDocument,
+    // Both defaults make elements through `document`. worker-factories.ts
+    // has the reason and the replacements.
+    CanvasFactory: WorkerCanvasFactory,
+    FilterFactory: WorkerFilterFactory,
   });
 
   const document = await task.promise;

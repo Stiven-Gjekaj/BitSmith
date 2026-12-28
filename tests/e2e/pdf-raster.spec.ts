@@ -144,6 +144,97 @@ test("gets the Symbol font from this site", async ({ page }) => {
   expect((await asked).status()).toBe(200);
 });
 
+/**
+ * The objects that pdfjs draws on a second canvas first.
+ *
+ * pdfjs makes that canvas through `document`, and a worker has none, so each
+ * of these stopped the tool. Each test reads colours at fixed places. A page
+ * that only arrives without an error does not pass.
+ */
+test("draws a transparency group as one object", async ({ page }) => {
+  test.setTimeout(120_000);
+  // Two black squares overlap inside a group that is half transparent. The
+  // group is one object, so the overlap is as grey as the rest. Without the
+  // group, the overlap is darker.
+  const squares = "0 g 0 0 200 200 re f 100 0 200 200 re f";
+  await give(
+    page,
+    pageOf("/G gs /X Do", "/ExtGState<</G<</ca 0.5>>>>/XObject<</X 5 0 R>>", [
+      streamOf(
+        "/Type/XObject/Subtype/Form/BBox[0 0 300 200]/Resources<<>>" +
+          "/Group<</S/Transparency/I true>>",
+        squares,
+      ),
+    ]),
+  );
+
+  await runAndWait(page, /Turn the pages into pictures/);
+
+  const [alone, overlap] = await coloursAt(page, await resultBytes(page), [
+    [0.1, 0.5],
+    [0.5, 0.5],
+  ]);
+  expect(alone[0]).toBeGreaterThan(120);
+  expect(alone[0]).toBeLessThan(135);
+  expect(overlap).toEqual(alone);
+});
+
+test("draws a tiling pattern", async ({ page }) => {
+  test.setTimeout(120_000);
+  // Each cell is 100 points wide, and only its left half is red.
+  await give(
+    page,
+    pageOf(
+      "/Pattern cs /P scn 0 0 300 200 re f",
+      "/Pattern<</P 5 0 R>>",
+      [
+        streamOf(
+          "/Type/Pattern/PatternType 1/PaintType 1/TilingType 1" +
+            "/BBox[0 0 100 100]/XStep 100/YStep 100/Resources<<>>",
+          "1 0 0 rg 0 0 50 100 re f",
+        ),
+      ],
+    ),
+  );
+
+  await runAndWait(page, /Turn the pages into pictures/);
+
+  const colours = await coloursAt(page, await resultBytes(page), [
+    [25 / 300, 0.25],
+    [75 / 300, 0.25],
+    [225 / 300, 0.75],
+    [275 / 300, 0.75],
+  ]);
+  expect(colours).toEqual([RED, WHITE, RED, WHITE]);
+});
+
+test("hides what a soft mask hides", async ({ page }) => {
+  test.setTimeout(120_000);
+  // The mask is white on the left half only, so only that half shows.
+  await give(
+    page,
+    pageOf(
+      "/G gs 1 0 0 rg 0 0 300 200 re f",
+      "/ExtGState<</G<</SMask<</S/Luminosity/G 5 0 R>>>>>>",
+      [
+        streamOf(
+          "/Type/XObject/Subtype/Form/BBox[0 0 300 200]/Resources<<>>" +
+            "/Group<</S/Transparency/CS/DeviceGray>>",
+          "1 g 0 0 150 200 re f",
+        ),
+      ],
+    ),
+  );
+
+  await runAndWait(page, /Turn the pages into pictures/);
+
+  const colours = await coloursAt(page, await resultBytes(page), [
+    [0.25, 0.5],
+    [0.75, 0.5],
+  ]);
+  expect(colours).toEqual([RED, WHITE]);
+});
+
 test("refuses something that is not a PDF", async ({ page }) => {
   await toolReady(page);
   await page.setInputFiles('input[type="file"]', {
@@ -238,14 +329,35 @@ function withCharacterMap(
 
 /** One page that shows a text in the first of the font objects given. */
 function documentOf(text: string, fontObjects: string[]): Uint8Array {
-  const content = `BT /F1 48 Tf 20 90 Td ${text} Tj ET\n`;
+  return pageOf(
+    `BT /F1 48 Tf 20 90 Td ${text} Tj ET`,
+    "/Font<</F1 5 0 R>>",
+    fontObjects,
+  );
+}
+
+/** One object that holds a stream, with the length worked out. */
+function streamOf(entries: string, body: string): string {
+  return `<<${entries}/Length ${body.length}>>stream\n${body}\nendstream`;
+}
+
+/**
+ * One page of 300 by 200 points, written by hand.
+ *
+ * The first extra object is number 5, and the resources can point at it.
+ */
+function pageOf(
+  content: string,
+  resources: string,
+  extraObjects: string[],
+): Uint8Array {
   const objects = [
     "<</Type/Catalog/Pages 2 0 R>>",
     "<</Type/Pages/Kids[3 0 R]/Count 1>>",
     "<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]" +
-      "/Resources<</Font<</F1 5 0 R>>>>/Contents 4 0 R>>",
-    `<</Length ${content.length}>>stream\n${content}endstream`,
-    ...fontObjects,
+      `/Resources<<${resources}>>/Contents 4 0 R>>`,
+    streamOf("", content),
+    ...extraObjects,
   ];
 
   let pdf = "%PDF-1.4\n";
@@ -266,6 +378,42 @@ function documentOf(text: string, fontObjects: string[]): Uint8Array {
   pdf += `startxref\n${startxref}\n%%EOF\n`;
 
   return new Uint8Array(Buffer.from(pdf, "latin1"));
+}
+
+type Colour = [number, number, number];
+
+const RED: Colour = [255, 0, 0];
+const WHITE: Colour = [255, 255, 255];
+
+/**
+ * Reads colours out of a PNG. Each place is a part of the width and a part of
+ * the height, so a test does not depend on the size of the picture.
+ */
+async function coloursAt(
+  page: import("@playwright/test").Page,
+  bytes: Uint8Array,
+  places: [number, number][],
+): Promise<Colour[]> {
+  return page.evaluate(
+    async ({ data, places }) => {
+      const blob = new Blob([new Uint8Array(data)], { type: "image/png" });
+      const bitmap = await createImageBitmap(blob);
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("no drawing surface");
+      context.drawImage(bitmap, 0, 0);
+      return places.map(([x, y]) => {
+        const [red, green, blue] = context.getImageData(
+          Math.floor(x * bitmap.width),
+          Math.floor(y * bitmap.height),
+          1,
+          1,
+        ).data;
+        return [red, green, blue] as [number, number, number];
+      });
+    },
+    { data: Array.from(bytes), places },
+  );
 }
 
 /** Counts how many pixels are dark, by decoding the PNG in the browser. */
