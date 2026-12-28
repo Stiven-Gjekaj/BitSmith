@@ -13,6 +13,25 @@ A version moves only when something is released.
 
 ## Unreleased
 
+### The metadata and PDF text update
+
+**Changed**
+
+- **The metadata remover names what it removed**: the place, the camera, the
+  date and the software. It reads Exif, XMP and the PNG text chunks. When it
+  cannot name what went, it gives the number of bytes as before.
+
+**Fixed**
+
+- **PDF to image draws the letters of an embedded font.** They came out as
+  empty boxes, because pdfjs looks for the font set of a page and a worker has
+  none.
+- **PDF to image draws Japanese, Chinese and Korean text in a font that is not
+  embedded.** The page came out blank, because pdfjs never fetched the
+  character maps. The measurements are in `docs/milestones.md`.
+
+---
+
 ### The GIF update
 
 Twenty conversion pages instead of fourteen, which is every pair the six
