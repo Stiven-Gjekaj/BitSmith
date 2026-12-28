@@ -103,6 +103,50 @@ test("draws the letters of a font that the document carries", async ({
   expect(ink[1]).toBeGreaterThan(ink[0] * 1.5);
 });
 
+/**
+ * The text that needs the copied character maps.
+ *
+ * Each document names a font for Japanese, Chinese or Korean and does not
+ * carry it. The bytes of the text are numbers in an old encoding, and only a
+ * character map says which letter a number means. Without the maps the page
+ * comes out white, and nothing reports an error.
+ */
+for (const [language, font, ordering, encoding, text] of [
+  ["Japanese", "HeiseiMin-W3", "Japan1", "90ms-RKSJ-H", "93FA967B8CEA"],
+  ["Chinese", "STSong-Light", "GB1", "GBK-EUC-H", "D6D0CEC4"],
+  ["Korean", "HYSMyeongJo-Medium", "Korea1", "KSCms-UHC-H", "C7D1B1DB"],
+]) {
+  test(`draws ${language} text in a font that is not embedded`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await give(page, withCharacterMap(font, ordering, encoding, text));
+
+    await runAndWait(page, /Turn the pages into pictures/);
+
+    const dark = await countDarkPixels(page, await resultBytes(page));
+    expect(dark).toBeGreaterThan(500);
+  });
+}
+
+/**
+ * pdfjs asks the site for the Symbol font, and takes most others from the
+ * computer of the visitor. A computer that has a Symbol font hides a missing
+ * file, so this test looks at the request and not at the picture.
+ */
+test("gets the Symbol font from this site", async ({ page }) => {
+  test.setTimeout(120_000);
+  const asked = page.waitForResponse(
+    /standard_fonts\/FoxitSymbol\.pfb$/,
+    { timeout: 30_000 },
+  );
+  await give(page, withUnembeddedFont("Symbol"));
+
+  await runAndWait(page, /Turn the pages into pictures/);
+
+  expect((await asked).status()).toBe(200);
+});
+
 test("refuses something that is not a PDF", async ({ page }) => {
   await toolReady(page);
   await page.setInputFiles('input[type="file"]', {
@@ -172,6 +216,25 @@ function withEmbeddedFont(text: string): Uint8Array {
       "/CapHeight 700/StemV 80/FontFile2 7 0 R>>",
     `<</Length ${font.length}/Length1 ${font.length}>>` +
       `stream\n${font}\nendstream`,
+  ]);
+}
+
+/** A document whose text means nothing without a named character map. */
+function withCharacterMap(
+  font: string,
+  ordering: string,
+  encoding: string,
+  text: string,
+): Uint8Array {
+  return documentOf(`<${text}>`, [
+    `<</Type/Font/Subtype/Type0/BaseFont/${font}/Encoding/${encoding}` +
+      "/DescendantFonts[6 0 R]>>",
+    `<</Type/Font/Subtype/CIDFontType0/BaseFont/${font}/DW 1000` +
+      `/CIDSystemInfo<</Registry(Adobe)/Ordering(${ordering})/Supplement 2>>` +
+      "/FontDescriptor 7 0 R>>",
+    `<</Type/FontDescriptor/FontName/${font}/Flags 6` +
+      "/FontBBox[0 -120 1000 880]/ItalicAngle 0/Ascent 880/Descent -120" +
+      "/CapHeight 700/StemV 80>>",
   ]);
 }
 

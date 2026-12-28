@@ -61,12 +61,17 @@ export async function rasterise(
   const base = import.meta.env.BASE_URL;
   const task = pdfjs.getDocument({
     data: bytes,
-    // Both of these are folders this site serves, copied in at build time. A
-    // document that uses a standard font it did not embed renders blank
-    // without them, and reports no error at all.
+    // Both of these are folders this site serves, copied in at build time.
+    // Japanese, Chinese and Korean text in a font that is not embedded comes
+    // out blank without the maps, and nothing throws. docs/milestones.md
+    // has the measurements.
     standardFontDataUrl: `${base}pdfjs/standard_fonts/`,
     cMapUrl: `${base}pdfjs/cmaps/`,
     cMapPacked: true,
+    // The other way to get these files reads `document` for the address of the
+    // page. That throws in a worker before any request leaves, and pdfjs hides
+    // the error, so the folders were served and never used.
+    useWorkerFetch: true,
     // pdfjs puts each font of a document into the font set of the page, and it
     // looks for that set on `document`. A worker has no document, so pdfjs
     // skipped the font without an error and each letter drew as an empty box.
