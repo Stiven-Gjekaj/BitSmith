@@ -29,6 +29,13 @@ A version moves only when something is released.
 - **PDF to image draws Japanese, Chinese and Korean text in a font that is not
   embedded.** The page came out blank, because pdfjs never fetched the
   character maps. The measurements are in `docs/milestones.md`.
+- **PDF to image draws transparency groups, tiling patterns and soft masks.**
+  One of them on a page stopped the tool with an error, because pdfjs makes a
+  second canvas through `document` and a worker has none.
+- **PDF to image draws JPEG 2000 and JBIG2 images.** Scanners write both. The
+  page came out white, because the site did not serve the two decoders. It now
+  serves them, and the reader of colour profiles, in 453 KB that a visitor
+  downloads only when a document needs them.
 
 ---
 
