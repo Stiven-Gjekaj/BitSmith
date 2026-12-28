@@ -371,9 +371,14 @@ the LGPL version 3. That text is in
 what an iPhone writes by default. It is served as its own file rather than
 folded in with the other code, so it stays a separate and replaceable part,
 which is what the LGPL asks for.
+
 Confirm both yourself before you use this project commercially. A model
 licence is the trap worth checking, because several strong ones forbid
 commercial use.
+
+PDF to image reads JPEG 2000 with OpenJPEG, JBIG2 with PDFium, and colour
+profiles with qcms. All three come with `pdfjs-dist` under permissive
+licences. The build copies each licence next to its file, in `pdfjs/wasm/`.
 
 <div align="center">
 <sub>The work happens on your device. <a href="https://stiven-gjekaj.github.io/BitSmith/">Try it</a>.</sub>

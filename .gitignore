@@ -87,8 +87,8 @@ public/models/*
 public/ort/
 
 # Copied out of pdfjs-dist by scripts/copy-pdfjs.mjs on every build. These are
-# the standard fonts and character maps that pdfjs fetches at run time, and a
-# document using one that it did not embed renders blank without them.
+# the standard fonts, character maps and image decoders that pdfjs fetches at
+# run time. A document that needs one renders blank without it.
 public/pdfjs/
 
 # Playwright output
