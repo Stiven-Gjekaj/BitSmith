@@ -1,5 +1,6 @@
 /**
- * Finds the one EXIF field that changes what a picture looks like.
+ * Finds the one EXIF field that changes what a picture looks like, and names
+ * the kinds of private information that sit beside it.
  *
  * A camera that is held sideways does not usually turn the pixels. It writes
  * them the way the sensor read them and records the rotation in a tag, and
@@ -7,15 +8,56 @@
  * photograph disagree on purpose, and a program that reads the pixels and
  * ignores the tag gets a picture lying on its side.
  *
- * Only the orientation is read here. Everything else in an EXIF block is
- * information about the picture; this is the only part that is instructions
- * for drawing it.
+ * The orientation is the only value read here. Everything else in an EXIF
+ * block is information about the picture; this is the only part that is
+ * instructions for drawing it. For the rest, only the presence of a tag is
+ * read, so that the metadata remover can say what it took out.
  */
 
 /** The orientation tag, in the range the format defines. */
 export type Orientation = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 const TAG_ORIENTATION = 0x0112;
+
+/** The kinds of information that a visitor worries about. */
+export type MetadataKind = "place" | "camera" | "date" | "software";
+
+const TAG_PHOTO_DIRECTORY = 0x8769;
+const TAG_PLACE_DIRECTORY = 0x8825;
+
+/**
+ * The tags that prove each kind, one table for each directory.
+ *
+ * The directories need separate tables because the numbers are not unique:
+ * 2 is the latitude in the GPS directory only.
+ *
+ * The GPS version, tag 0, is absent on purpose. Some cameras write a GPS
+ * directory with nothing else in it, and such a file never held a location.
+ */
+const FIRST_KINDS: Record<number, MetadataKind> = {
+  271: "camera", // Make
+  272: "camera", // Model
+  305: "software", // Software
+  306: "date", // DateTime
+};
+const PHOTO_KINDS: Record<number, MetadataKind> = {
+  36867: "date", // DateTimeOriginal
+  36868: "date", // DateTimeDigitized
+  42033: "camera", // BodySerialNumber
+  42034: "camera", // LensSpecification
+  42035: "camera", // LensMake
+  42036: "camera", // LensModel
+  42037: "camera", // LensSerialNumber
+};
+const PLACE_KINDS: Record<number, MetadataKind> = {
+  2: "place", // GPSLatitude
+  4: "place", // GPSLongitude
+  6: "place", // GPSAltitude
+  20: "place", // GPSDestLatitude
+  22: "place", // GPSDestLongitude
+  28: "place", // GPSAreaInformation
+  29: "date", // GPSDateStamp
+};
 
 /**
  * Reads the orientation from a JPEG, or null when there is not one.
@@ -93,18 +135,22 @@ function findExifSegment(
   return null;
 }
 
+/** Where a TIFF block sits, and which way round its numbers are. */
+interface Tiff {
+  view: DataView;
+  base: number;
+  end: number;
+  little: boolean;
+}
+
 /**
- * Reads the orientation out of the TIFF block inside an Exif segment.
+ * Checks the header of a TIFF block, or gives null when there is not one.
  *
  * Offsets inside a TIFF are counted from the start of its own header rather
  * than from the start of the file, which is why `base` is carried through
  * instead of using absolute positions.
  */
-function readOrientationFromTiff(
-  bytes: Uint8Array,
-  base: number,
-  end: number,
-): Orientation | null {
+function openTiff(bytes: Uint8Array, base: number, end: number): Tiff | null {
   if (base + 8 > end) {
     return null;
   }
@@ -121,28 +167,88 @@ function readOrientationFromTiff(
   if (view.getUint16(base + 2, little) !== 42) {
     return null;
   }
+  return { view, base, end, little };
+}
 
-  const firstDirectory = base + view.getUint32(base + 4, little);
-  if (firstDirectory + 2 > end) {
+/**
+ * Walks one directory, giving each tag and the position of its value.
+ *
+ * `pointer` is the position of the four bytes that say where the directory
+ * is. The walk stops at the end of the block, whatever the directory claims.
+ */
+function* entriesOf(
+  tiff: Tiff,
+  pointer: number,
+): Generator<{ tag: number; valueAt: number }> {
+  const { view, base, end, little } = tiff;
+  const directory = base + view.getUint32(pointer, little);
+  if (directory + 2 > end) {
+    return;
+  }
+  const count = view.getUint16(directory, little);
+  for (let index = 0; index < count; index += 1) {
+    const entry = directory + 2 + index * 12;
+    if (entry + 12 > end) {
+      return;
+    }
+    yield { tag: view.getUint16(entry, little), valueAt: entry + 8 };
+  }
+}
+
+/** Reads the orientation out of the TIFF block inside an Exif segment. */
+function readOrientationFromTiff(
+  bytes: Uint8Array,
+  base: number,
+  end: number,
+): Orientation | null {
+  const tiff = openTiff(bytes, base, end);
+  if (!tiff) {
     return null;
   }
+  for (const { tag, valueAt } of entriesOf(tiff, base + 4)) {
+    if (tag === TAG_ORIENTATION) {
+      // A SHORT sits in the first two bytes of the value field, and the other
+      // two are padding rather than part of the number.
+      const value = tiff.view.getUint16(valueAt, tiff.little);
+      return value >= 1 && value <= 8 ? (value as Orientation) : null;
+    }
+  }
+  return null;
+}
 
-  const count = view.getUint16(firstDirectory, little);
-  for (let index = 0; index < count; index += 1) {
-    const entry = firstDirectory + 2 + index * 12;
-    if (entry + 12 > end) {
-      return null;
-    }
-    if (view.getUint16(entry, little) !== TAG_ORIENTATION) {
-      continue;
-    }
-    // A SHORT sits in the first two bytes of the value field, and the other
-    // two are padding rather than part of the number.
-    const value = view.getUint16(entry + 8, little);
-    return value >= 1 && value <= 8 ? (value as Orientation) : null;
+/**
+ * Names the kinds of information that an Exif block holds.
+ *
+ * The block is the TIFF part. A PNG and a WebP hold it bare, a JPEG puts the
+ * name "Exif" in front of it, and some programs keep that name in a WebP too,
+ * so the name is stepped over when it is there.
+ */
+export function readExifKinds(block: Uint8Array): Set<MetadataKind> {
+  const found = new Set<MetadataKind>();
+  const named = String.fromCharCode(...block.subarray(0, 6)) === "Exif\0\0";
+  const base = named ? 6 : 0;
+  const tiff = openTiff(block, base, block.length);
+  if (!tiff) {
+    return found;
   }
 
-  return null;
+  const collect = (pointer: number, kinds: Record<number, MetadataKind>) => {
+    for (const { tag } of entriesOf(tiff, pointer)) {
+      if (kinds[tag]) {
+        found.add(kinds[tag]);
+      }
+    }
+  };
+
+  collect(base + 4, FIRST_KINDS);
+  for (const { tag, valueAt } of entriesOf(tiff, base + 4)) {
+    if (tag === TAG_PHOTO_DIRECTORY) {
+      collect(valueAt, PHOTO_KINDS);
+    } else if (tag === TAG_PLACE_DIRECTORY) {
+      collect(valueAt, PLACE_KINDS);
+    }
+  }
+  return found;
 }
 
 /**
