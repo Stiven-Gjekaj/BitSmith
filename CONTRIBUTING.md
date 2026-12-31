@@ -4,6 +4,9 @@
 
 # Contributing to Bitsmith
 
+Read the [rules of the ZeroWarnings organization](https://github.com/ZeroWarnings/.github/blob/main/CONTRIBUTING.md) first.
+They apply to this repository too.
+
 Thanks for your interest in Bitsmith, a set of small file tools that run in the
 browser.
 Contributions of all kinds are welcome: bug reports, documentation fixes, new
