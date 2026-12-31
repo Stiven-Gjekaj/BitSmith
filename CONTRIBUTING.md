@@ -28,7 +28,7 @@ This costs you one message and can save you a rewritten pull request.
 
 You need Node 22 and pnpm.
 
-    git clone https://github.com/Stiven-Gjekaj/BitSmith
+    git clone https://github.com/ZeroWarnings/BitSmith
     cd bitsmith
     pnpm install
     pnpm dev

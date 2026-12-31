@@ -158,7 +158,7 @@ Ten tools instead of five, and fourteen conversion pages instead of twelve.
 ### Version 1
 
 Version 1 is built. All five tools work, and the site is live on GitHub Pages
-at https://stiven-gjekaj.github.io/BitSmith/.
+at https://zerowarnings.github.io/BitSmith/.
 
 ### Added
 

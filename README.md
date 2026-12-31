@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/Stiven-Gjekaj/BitSmith/main/public/logo.svg" alt="Bitsmith" width="112">
+<img src="https://raw.githubusercontent.com/ZeroWarnings/BitSmith/main/public/logo.svg" alt="Bitsmith" width="112">
 
 ### Small file tools that run fully in your browser
 
@@ -13,13 +13,13 @@ _No upload, no account, no server_
 </p>
 
 <p align="center">
-  <a href="https://github.com/Stiven-Gjekaj/BitSmith/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Stiven-Gjekaj/BitSmith/ci.yml?label=ci&style=flat-square" alt="CI"/></a>
-  <a href="https://github.com/Stiven-Gjekaj/BitSmith/actions/workflows/deploy.yml"><img src="https://img.shields.io/github/actions/workflow/status/Stiven-Gjekaj/BitSmith/deploy.yml?label=deployed&style=flat-square" alt="Deployed"/></a>
+  <a href="https://github.com/ZeroWarnings/BitSmith/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ZeroWarnings/BitSmith/ci.yml?label=ci&style=flat-square" alt="CI"/></a>
+  <a href="https://github.com/ZeroWarnings/BitSmith/actions/workflows/deploy.yml"><img src="https://img.shields.io/github/actions/workflow/status/ZeroWarnings/BitSmith/deploy.yml?label=deployed&style=flat-square" alt="Deployed"/></a>
   <img src="https://img.shields.io/badge/license-gpl--3.0-green?style=flat-square" alt="GPL-3.0 License"/>
 </p>
 
 <p align="center">
-  <a href="https://stiven-gjekaj.github.io/BitSmith/"><b>Use it in your browser</b></a> |
+  <a href="https://zerowarnings.github.io/BitSmith/"><b>Use it in your browser</b></a> |
   <a href="#the-tools"><b>Tools</b></a> |
   <a href="#quick-start"><b>Quick Start</b></a> |
   <a href="#how-it-works"><b>How It Works</b></a> |
@@ -57,27 +57,27 @@ The ten tools together cost nothing to run and nothing to serve.
 
 ### What they do
 
-- **[QR code generator](https://stiven-gjekaj.github.io/BitSmith/qr-code-generator/)**
+- **[QR code generator](https://zerowarnings.github.io/BitSmith/qr-code-generator/)**
   turns a link or a note into an SVG or a PNG.
-- **[Image converter](https://stiven-gjekaj.github.io/BitSmith/image-converter/)**
+- **[Image converter](https://zerowarnings.github.io/BitSmith/image-converter/)**
   moves a picture between PNG, JPEG, WebP and AVIF, and reads the HEIC an
   iPhone writes and the GIF everything else does.
-- **[Compress image](https://stiven-gjekaj.github.io/BitSmith/compress-image/)**
+- **[Compress image](https://zerowarnings.github.io/BitSmith/compress-image/)**
   makes a picture fit inside a size an upload form allows.
-- **[Remove photo metadata](https://stiven-gjekaj.github.io/BitSmith/strip-metadata/)**
+- **[Remove photo metadata](https://zerowarnings.github.io/BitSmith/strip-metadata/)**
   takes the place, the date and the camera out of a JPEG, PNG or WebP,
   without rebuilding the picture.
-- **[Rotate and mirror](https://stiven-gjekaj.github.io/BitSmith/rotate-image/)**
+- **[Rotate and mirror](https://zerowarnings.github.io/BitSmith/rotate-image/)**
   turns a picture the right way up.
-- **[Crop and resize](https://stiven-gjekaj.github.io/BitSmith/crop-image/)**
+- **[Crop and resize](https://zerowarnings.github.io/BitSmith/crop-image/)**
   cuts a picture down, then changes its size.
-- **[PDF to image](https://stiven-gjekaj.github.io/BitSmith/pdf-to-image/)**
+- **[PDF to image](https://zerowarnings.github.io/BitSmith/pdf-to-image/)**
   gives one numbered picture for each page.
-- **[Image to PDF](https://stiven-gjekaj.github.io/BitSmith/image-to-pdf/)**
+- **[Image to PDF](https://zerowarnings.github.io/BitSmith/image-to-pdf/)**
   puts pictures into one document, a page each.
-- **[Merge and split PDF](https://stiven-gjekaj.github.io/BitSmith/merge-pdf/)**
+- **[Merge and split PDF](https://zerowarnings.github.io/BitSmith/merge-pdf/)**
   joins files, or keeps the pages you name.
-- **[Background remover](https://stiven-gjekaj.github.io/BitSmith/remove-background/)**
+- **[Background remover](https://zerowarnings.github.io/BitSmith/remove-background/)**
   cuts the background out of a photograph.
 
 </td>
@@ -125,13 +125,13 @@ and what would have to change to revisit them.
 ## Quick Start
 
 Use the site at
-**[stiven-gjekaj.github.io/BitSmith](https://stiven-gjekaj.github.io/BitSmith/)**.
+**[zerowarnings.github.io/BitSmith](https://zerowarnings.github.io/BitSmith/)**.
 There is nothing to install.
 
 To run it yourself, you need Node 22 and pnpm:
 
 ```
-git clone https://github.com/Stiven-Gjekaj/BitSmith
+git clone https://github.com/ZeroWarnings/BitSmith
 cd bitsmith
 pnpm install
 pnpm dev
@@ -381,5 +381,5 @@ profiles with qcms. All three come with `pdfjs-dist` under permissive
 licences. The build copies each licence next to its file, in `pdfjs/wasm/`.
 
 <div align="center">
-<sub>The work happens on your device. <a href="https://stiven-gjekaj.github.io/BitSmith/">Try it</a>.</sub>
+<sub>The work happens on your device. <a href="https://zerowarnings.github.io/BitSmith/">Try it</a>.</sub>
 </div>
