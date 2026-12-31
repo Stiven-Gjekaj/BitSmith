@@ -6,9 +6,8 @@
 
 ## Supported versions
 
-Bitsmith is in the planning stage and has no release.
-When it has one, fixes go to the latest version on the default branch.
-Older versions are not maintained.
+Bitsmith is a site that is live, and it has one version: the default branch.
+Each fix goes there.
 
 ## Reporting a vulnerability
 

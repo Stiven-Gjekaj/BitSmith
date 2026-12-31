@@ -4,8 +4,7 @@
 
 # Getting help
 
-Bitsmith is in the planning stage.
-There is no site to use yet, so most help today is about the plan.
+Version 1 of Bitsmith is live. [README.md](README.md) links to the site.
 
 ## Understand the project
 
@@ -21,8 +20,7 @@ There is no site to use yet, so most help today is about the plan.
   [issues](https://github.com/ZeroWarnings/BitSmith/issues) first, in case
   somebody has already asked.
 - If something in the milestones looks wrong, open an issue and name it.
-- If you found a bug, open a bug report. This applies once there is something
-  to run.
+- If you found a bug, open a bug report.
 - If you want a tool that is not planned, open a feature request. Say what file
   you have and what you want back.
 
